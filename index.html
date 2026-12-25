@@ -225,7 +225,7 @@ function peerRoom(){
     let peer,me,cb,left=false,hub=true,done=false;
     const fire=()=>setTimeout(()=>cb&&!left&&cb({peers:[...all].map(([id,presence])=>({peer:id,presence,sameTab:id===me}))}),0);
     const tell=(c,m)=>{try{if(c.open)c.send(m)}catch(e){}};
-    const timer=setTimeout(()=>{if(!done){done=true;peer.destroy();fail(new Error('timeout'))}},15000);
+    const timer=setTimeout(()=>{if(!done){done=true;peer.destroy();fail(new Error('timeout'))}},8000);
     function ready(){
       if(done)return;done=true;clearTimeout(timer);
       ok({
@@ -390,9 +390,8 @@ function begin(mode,foe,d1,d2){
 }
 function newGame(){
   leaveRoom();
-  const d=myDeck(),solo=opt.foe==='rank'||opt.foe==='cpu',all=C.map((_,i)=>i);
+  const d=myDeck(),solo=opt.foe==='cpu',all=C.map((_,i)=>i);
   begin(opt.mode,solo?'cpu':opt.foe,mix(d),mix(solo?auto(all):d));
-  if(opt.foe==='rank'){S.rank=true;S.lv=rp<100?1:rp<300?2:3;render()}
 }
 
 const me=()=>S.foe==='net'&&net?net.me:1;
@@ -599,14 +598,16 @@ function render(){
 
 function result(){
   let a=count(1),b=count(2),w;
-  if(S.mode==='battle'&&S.hp[1]!==S.hp[2])w=S.hp[1]>S.hp[2]?1:2;
-  else w=a===b?0:a>b?1:2;
+  w=winner();
   const m=me(),o=3-m,solo=S.foe!=='two',guest=S.foe==='net'&&m===2;
   $('box').innerHTML=`<h2>${w===0?'引き分け':(solo&&w!==m?'負け…':'🎉 '+name(w)+'の勝ち！')}</h2>
   <p style="text-align:center">${S.mode==='battle'?`HP ${S.hp[m]} 対 ${S.hp[o]}<br>`:''}駒 ${count(m)} 対 ${count(o)}</p>
   ${S.rank&&S.rpText?`<p class="rpt">${S.rpText}</p>`:''}
-  ${guest?'<p style="text-align:center">部屋を作った人が「もう一回」を押すと再戦します</p>':'<button class="go" id="again">もう一回</button>'}<p></p><button style="width:100%" id="toMenu">${S.foe==='net'?'部屋を出る':'メニューへ'}</button>`;
+  ${S.forced?'<p style="text-align:center">相手の接続が切れたため、あなたの勝ちです</p>':''}
+  ${S.rank&&S.foe==='net'?'<button class="go" id="next">次の相手を探す</button>':guest?'<p style="text-align:center">部屋を作った人が「もう一回」を押すと再戦します</p>':'<button class="go" id="again">もう一回</button>'}<p></p><button style="width:100%" id="toMenu">${S.foe==='net'?'部屋を出る':'メニューへ'}</button>`;
   $('ov').hidden=false;
+  if(S.rank&&S.foe==='net'&&net){const old=net;setTimeout(()=>{if(net===old&&S.over)leaveRoom()},6000)}
+  if($('next'))$('next').onclick=()=>rankSearch();
   if($('again'))$('again').onclick=S.foe==='net'?rematch:newGame;
   $('toMenu').onclick=()=>{if(S.foe==='net'){leaveRoom();S.over=true}menu()};
 }
@@ -614,9 +615,9 @@ function result(){
 /* online: each side publishes only its own moves in room presence, both replay them */
 let net=null;
 const RoomP=window.claude?.use?window.claude.use('room'):Promise.resolve(peerRoom());
-function leaveRoom(){if(!net)return;clearTimeout(net.wait);clearTimeout(net.lostT);net.room.leave().catch(()=>{});net=null}
+function leaveRoom(){if(!net)return;if(S&&S.foe==='net'&&S.rank&&!S.over)forfeit();clearTimeout(net.wait);clearTimeout(net.lostT);net.room.leave().catch(()=>{});net=null}
 const okDeck=d=>Array.isArray(d)&&d.length>0&&d.length<=DECK&&d.every(i=>Number.isInteger(i)&&C[i])&&new Set(d).size===d.length&&ssrs(d)<=SSR_MAX&&total(d)<=CAP;
-function send(){const x={name:names[1],st:net.st,role:net.me===1?'host':'guest',deck:net.deck,r:net.r,mv:net.mv};if(net.init)x.init=net.init;net.room.presence(x).catch(()=>{})}
+function send(){const x={rp,name:names[1],st:net.st,role:net.me===1?'host':'guest',deck:net.deck,r:net.r,mv:net.mv};if(net.init)x.init=net.init;net.room.presence(x).catch(()=>{})}
 function lobby(text){
   $('box').innerHTML=`<h2>2人で通信対戦</h2><p id="lm"></p>
   <button class="go" id="mk">部屋を作る（番号を発行）</button>
@@ -635,11 +636,11 @@ function waiting(html){
   $('ov').hidden=false;$('bk').onclick=()=>{leaveRoom();lobby()};
 }
 let tries=0;
-async function connect(code,side){
+async function connect(code,side,quiet){
   leaveRoom();clearTimeout(timer);gen++;busy=false;
   if(S)S.over=true;
   const t=++tries;
-  waiting('<p>接続中…</p>');
+  if(!quiet)waiting('<p>接続中…</p>');
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
@@ -650,6 +651,7 @@ async function connect(code,side){
     room.onPeers(ch=>{if(net===n){n.peers=ch.peers;sync()}},()=>{if(net===n){leaveRoom();lobby('接続できなくなりました。')}});
     return n;
   }catch(e){
+    if(quiet)return null;
     if(t===tries)lobby('接続できませんでした。インターネット接続を確認して、もう一度試してください。');
     return null;
   }
@@ -672,10 +674,52 @@ async function join(code){
   send();waiting(`<p style="text-align:center">部屋 ${code} を探しています…</p>`);
   room.wait=setTimeout(()=>{if(net===room&&!room.init){leaveRoom();lobby('その番号の部屋が見つかりません。番号を確認してください。')}},8000);
 }
+const SLOTS=8;
+let hunting=0;
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+function searching(){
+  waiting('<p style="text-align:center">対戦相手を探しています…</p><div class="capsule spin">⚔</div><p style="text-align:center">相手が見つかるまで、この画面のままお待ちください</p>');
+  $('bk').onclick=()=>{hunting=0;tries++;leaveRoom();menu()};
+}
+let huntId=0;
+async function rankSearch(){
+  const id=hunting=++huntId;
+  opt.foe='rank';leaveRoom();searching();
+  const live=()=>hunting===id;
+  await pause(1200+Math.random()*800);
+  for(let k=0;live();k++){
+    const slot=k%SLOTS;
+    const n=await connect('rank-'+slot,0,true);
+    if(!live())return;
+    searching();
+    if(!n){await pause(1500);continue}
+    n.rank=true;n.mode='battle';
+    await pause(2200);
+    if(!live()||net!==n)continue;
+    const hosts=others('host');
+    if(hosts.length){
+      if(!hosts.some(h=>!h.presence.init)){leaveRoom();continue}
+      n.me=2;send();
+      for(let t=0;t<16&&live()&&!n.init&&!n.full;t++){sync();await pause(500)}
+      if(n.init||!live())return;
+      leaveRoom();continue;
+    }
+    n.me=1;n.ready=true;send();sync();
+    /* wait here; look again from the first slot now and then so two waiters meet */
+    for(let t=0;live()&&net===n&&!n.init&&(slot===0||t<40);t++)await pause(500);
+    if(!live()||n.init)return;
+    leaveRoom();k=-1;await pause(1200);
+  }
+}
 function startRound(){
   const i=net.init;
   clearTimeout(net.wait);
   begin(i.mode,'net',i.d1,i.d2);
+  if(net.rank){
+    hunting=0;S.rank=true;
+    const f=foePeer(),v=Math.max(0,Number(f&&f.presence.rp)||0);
+    S.msg=`対戦相手：${name(3-net.me)}（${tier(v)}）`;render();
+  }
   pump();
 }
 function rematch(){
@@ -689,7 +733,12 @@ function foePeer(){
   return net.me===1?others('guest').find(x=>x.peer===net.init.g):others('host')[0];
 }
 function sync(){
-  const n=net;if(!n)return;
+  const n=net;if(!n||!n.me)return;
+  /* two searchers may both claim host at once: the larger id gives way */
+  if(n.rank&&n.me===1&&n.ready&&!n.init){
+    const mine=n.peers.find(x=>x.sameTab);
+    if(mine&&others('host').some(x=>!x.presence.init&&x.peer<mine.peer)){n.me=2;clearTimeout(n.wait);send()}
+  }
   if(n.me===1){
     if(!n.ready)return;
     if(!n.init){
@@ -701,7 +750,7 @@ function sync(){
     const h=others('host')[0],i=h&&h.presence.init;
     if(i&&Number.isInteger(i.r)&&okDeck(i.d1)&&okDeck(i.d2)&&['battle','normal'].includes(i.mode)){
       const mine=n.peers.find(x=>x.sameTab);
-      if(mine&&i.g!==mine.peer){leaveRoom();lobby('その部屋は満員です。');return}
+      if(mine&&i.g!==mine.peer){if(n.rank){n.full=true;return}leaveRoom();lobby('その部屋は満員です。');return}
       if(mine&&i.r>n.r){n.init=i;n.r=i.r;n.mv={};send();startRound();return}
     }
     if(!n.init)return;
@@ -714,7 +763,9 @@ function sync(){
   }
   const lost=!f;
   if(!lost){clearTimeout(n.lostT);n.lostT=null;if(n.lost){n.lost=false;if(!busy&&!S.over)render()}}
-  else if(!n.lostT)n.lostT=setTimeout(()=>{if(net===n){n.lost=true;if(!busy&&!S.over)render()}},4000);
+  else if(!n.lostT)n.lostT=setTimeout(()=>{if(net!==n)return;n.lost=true;if(!busy&&!S.over)render();
+    if(n.rank&&S.n>0)n.lostT=setTimeout(()=>{if(net===n&&n.lost&&!S.over){gen++;busy=false;S.over=true;S.forced=n.me;settle();result()}},12000);
+  },4000);
   pump();
 }
 /* play the next move of an online game once it is known */
@@ -764,7 +815,7 @@ function savedOwned(){
   return START.slice();
 }
 const rare=i=>SSR.includes(i)?'SSR':'R';
-const DECK=8,SSR_MAX=2,CAP=28;
+const DECK=8,SSR_MAX=2,CAP=36;
 const cost=i=>SSR.includes(i)?6:C[i].a>=15?4:C[i].a>=12?3:2;
 const total=d=>d.reduce((t,i)=>t+cost(i),0);
 const ssrs=d=>d.filter(i=>SSR.includes(i)).length;
@@ -781,10 +832,10 @@ function addRp(d){rp=Math.max(0,rp+d);store('rp',rp)}
 function loadRp(){try{rp=Math.max(0,parseInt(localStorage.getItem('rp'),10)||0)}catch(e){}}
 /* a rank match left unfinished counts as a loss */
 function forfeit(){let left=null;try{left=localStorage.getItem('rankPending')}catch(e){}if(left){store('rankPending',null);addRp(-10)}}
-const winner=()=>{const a=count(1),b=count(2);return S.hp[1]!==S.hp[2]?(S.hp[1]>S.hp[2]?1:2):a===b?0:a>b?1:2};
+const winner=()=>{if(S.forced)return S.forced;const a=count(1),b=count(2);return S.hp[1]!==S.hp[2]?(S.hp[1]>S.hp[2]?1:2):a===b?0:a>b?1:2};
 function settle(){
   if(!S.rank||S.rpText)return;
-  const w=winner(),d=w===1?30:w===2?-10:0,before=tier(rp);
+  const w=winner(),d=w===me()?30:w===3-me()?-10:0,before=tier(rp);
   store('rankPending',null);addRp(d);
   S.rpText=`${d>0?'+':''}${d}ポイント　→　${rp}（${tier(rp)}）${before!==tier(rp)?(d>0?'　🎉 ランクアップ！':'　ランクダウン'):''}`;
 }
@@ -849,7 +900,7 @@ function menu(){
   $('box').innerHTML=`<h2>マジバト 6×6</h2>
   ${(opt.foe==='two'?[[1,'1人目（青）の名前'],[2,'2人目（赤）の名前']]:[[1,'あなたの名前']]).map(([k,t])=>`<input class="nm-in" data-n="${k}" maxlength="10" placeholder="${t}" aria-label="${t}" value="${esc(names[k])}">`).join('')}
   <div class="modes">${seg('foe',[['rank','🏆 ランクマッチ'],['cpu','CPUと遊ぶ']])}${seg('foe',[['net','友達とあそぶ（部屋）'],['two','1台で2人']])}</div>
-  ${opt.foe==='rank'?`<div class="rank"><b>${tier(rp)}</b><span>${rp}ポイント${rp<1000?`　次のランクまで${[...TIERS].reverse().find(t=>t[0]>rp)[0]-rp}`:''}</span><small>CPUと対戦。勝ち+30／負け−10。1手打ったあと途中でやめると負け扱い</small></div>`:''}
+  ${opt.foe==='rank'?`<div class="rank"><b>${tier(rp)}</b><span>${rp}ポイント${rp<1000?`　次のランクまで${[...TIERS].reverse().find(t=>t[0]>rp)[0]-rp}`:''}</span><small>オンラインの誰かと対戦。勝ち+30／負け−10。1手打ったあと途中でやめると負け扱い</small></div>`:''}
   ${opt.foe==='cpu'?seg('lv',[[1,'やさしい'],[2,'ふつう'],[3,'つよい']]):''}
   <p>手札からキャラを選び、相手の駒を挟める場所に置きます。手札は5枚。置いたキャラの攻撃力（10〜18）が通常ダメージで、能力とコンボが上乗せされます。挟んだ列の反対側に自分のキャラがいると「コンボ」になり、そのキャラの攻撃力が追加されます。マスを1回タップすると返る駒とダメージを確認でき、もう1回で決定。相手のHPを0にするか、置けなくなった時にHPが多い方の勝ち。</p>
   <button style="width:100%;margin-bottom:8px" id="deck">キャラを選ぶ（${opt.deck.length?opt.deck.length+'人':'おまかせ'}）</button>
@@ -862,7 +913,7 @@ function menu(){
   $('gacha').onclick=()=>gachaScreen();
   $('ov').hidden=false;
   $('box').querySelectorAll('[data-k]').forEach(e=>e.onclick=()=>{const k=e.dataset.k;opt[k]=k==='lv'?+e.dataset.v:e.dataset.v;menu()});
-  $('start').onclick=()=>opt.foe==='net'?lobby():newGame();
+  $('start').onclick=()=>opt.foe==='net'?lobby():opt.foe==='rank'?rankSearch():newGame();
   if($('back'))$('back').onclick=()=>{$('ov').hidden=true;render();if(S.over)result();else pump()};
 }
 $('menu').onclick=()=>{$('stamps').hidden=true;if(S.foe!=='net'){clearTimeout(timer);gen++;busy=false;$('fx').innerHTML=''}pick=null;menu()};
