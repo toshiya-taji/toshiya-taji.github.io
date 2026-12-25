@@ -255,7 +255,7 @@ const C=[
  {n:'ゴトー',img:13,a:6,s:'盤の端に置くと+4',id:'edge'},
  {n:'ユピー',img:14,a:8,s:'自分のHPが100以下で1.5倍',id:'rage'},
  {n:'ノブナガ',img:15,a:7,s:'3枚以上返すとダメージ2倍',id:'iai'},
- {n:'フェイタン',img:16,a:7,s:'減ったHP10につき+2',id:'pain'},
+ {n:'フェイタン',img:16,a:7,s:'HP30以下で減ったHPの半分を追加。コンボ時は9ダメージ',id:'pain'},
  {n:'マチ',img:17,a:6,s:'返した枚数×3のHPを回復',id:'stitch'},
  {n:'カルト',img:18,a:5,s:'自分の駒が相手より少ないと+5',id:'under'},
  {n:'ヒソカ',img:19,a:8,s:'コンボするとさらに+8',id:'trick'},
@@ -294,6 +294,8 @@ const moves=(b,p)=>b.map((_,i)=>({i,f:flips(b,i,p)})).filter(m=>m.f.length);
 const isCorner=i=>[0,5,30,35].includes(i);
 function shuffle(){const d=C.map((_,i)=>i);for(let i=d.length-1;i;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
 
+/* フェイタン's combo (オーラヒット) is a fixed 9 */
+const comboPower=d=>C[d.c].id==='pain'?9:d.a;
 /* damage, heal and resulting board for one move */
 function outcome(s,m,ci){
   const p=s.turn,o=3-p,card=ci==null?null:C[ci];
@@ -318,7 +320,7 @@ function outcome(s,m,ci){
     if(card.id==='edge'&&(m.i<6||m.i>29||m.i%6===0||m.i%6===5))dmg+=4;
     if(card.id==='rage'&&s.hp[p]<=100)dmg*=1.5;
     if(card.id==='iai'&&turned.length>=3)dmg*=2;
-    if(card.id==='pain')dmg+=2*Math.floor((MAXHP-s.hp[p])/10);
+    if(card.id==='pain'&&s.hp[p]<=30){dmg+=(MAXHP-s.hp[p])/2;why+=' ＋太陽に灼かれて'+Math.round((MAXHP-s.hp[p])/2)}
     if(card.id==='under'&&b.filter(d=>d&&d.p===p).length<b.filter(d=>d&&d.p===o).length)dmg+=5;
     if(card.id==='trick'&&combos(s.b,m.i,p).length)dmg+=8;
     if(card.id==='spin')dmg+=Math.floor(b.filter(Boolean).length/4);
@@ -326,10 +328,10 @@ function outcome(s,m,ci){
     if(card.id==='music')dmg+=2;
     if(card.id==='finish'&&s.hp[o]<=100)dmg+=6;
     if(dmg!==base)skill=true;
-    if(dmg!==base&&!why.includes('×')&&!why.includes('能力'))why+=card.id==='rage'?' ×1.5':card.id==='iai'?' ×2':` ＋能力${Math.round(dmg-base)}`;
+    if(dmg!==base&&card.id!=='pain'&&!why.includes('×')&&!why.includes('能力'))why+=card.id==='rage'?' ×1.5':card.id==='iai'?' ×2':` ＋能力${Math.round(dmg-base)}`;
     combo=combos(s.b,m.i,p);
     const x=card.id==='combo2'?2:1;
-    for(const j of combo){dmg+=s.b[j].a*x;why+=` ＋コンボ${C[s.b[j].c].n}${s.b[j].a*x}`}
+    for(const j of combo){const v=comboPower(s.b[j])*x;dmg+=v;why+=` ＋コンボ${C[s.b[j].c].n}${v}`}
     dmg=Math.round(dmg);
     if(card.id==='heal')heal=5;
     if(card.id==='drain')heal=Math.round(dmg/2);
@@ -431,7 +433,7 @@ async function play(m,ci){
     cells[j].classList.add('combo');
     const beam=fx('beam','',null,null,650);
     beam.style.cssText=`left:${ax}px;top:${ay-5}px;width:${Math.hypot(bx-ax,by-ay)}px;color:${color};transform:rotate(${Math.atan2(by-ay,bx-ax)}rad)`;
-    fx('combotxt',`<b>${n+1} COMBO!</b><span><img src="${IMG['f'+C[d.c].img]}" alt="">${C[d.c].n}の追撃 +${d.a*(C[ci].id==='combo2'?2:1)}</span>`,null,null,800);
+    fx('combotxt',`<b>${n+1} COMBO!</b><span><img src="${IMG['f'+C[d.c].img]}" alt="">${C[d.c].n}の${C[d.c].id==='pain'?'オーラヒット':'追撃'} +${comboPower(d)*(C[ci].id==='combo2'?2:1)}</span>`,null,null,800);
     burst(ax,ay,'#ffd24a');burst(bx,by,'#ffd24a');shake($('board'),5+n*3);
     await wait(800);if(!alive())return;
   }
