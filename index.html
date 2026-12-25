@@ -209,6 +209,7 @@ header button{font-size:13px;padding:7px 9px;background:#141828d9}
 .actlist img{width:100%;display:block;border-radius:6px}
 .atk i{font-style:normal;font-size:9px;margin-left:2px}.atk i.up{color:#6f6}.atk i.down{color:#f77}
 .cut em{display:block;font-size:11px}
+#hand .card.ban{filter:grayscale(1) brightness(.45)}
 </style>
 </head>
 <body>
@@ -345,11 +346,11 @@ const C=[
  {n:'パリストン',img:57,a:12,s:'自分の駒が相手より少ないと+10',id:'paris'},
  {n:'ポックル',img:58,a:12,s:'2枚以上返すと+7',id:'rainbow'},
  {n:'ポンズ',img:59,a:10,s:'周囲の駒1つにつき+2',id:'bee'},
- {n:'癒す親指の鎖',img:60,a:12,s:'置くとHPを30回復',id:'holy'},
- {n:'奪う人差し指の鎖',img:61,a:12,s:'返す駒の一番高い力を追加＆HPを10回復',id:'stealc'},
- {n:'束縛する中指の鎖',img:62,a:16,s:'相手は1回パス',id:'jail'},
- {n:'導く薬指の鎖',img:63,a:14,s:'相手の駒1つにつき+2',id:'dowsing'},
- {n:'律する小指の鎖',img:64,a:18,s:'相手のHPが100以下で+20',id:'judgment'}];
+ {n:'癒す親指の鎖',img:60,a:12,s:'置くとHPを20回復',id:'holy'},
+ {n:'奪う人差し指の鎖',img:61,a:12,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
+ {n:'束縛する中指の鎖',img:62,a:16,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
+ {n:'導く薬指の鎖',img:63,a:14,s:'相手の駒1つにつき+1',id:'dowsing'},
+ {n:'律する小指の鎖',img:64,a:18,s:'発動後、相手が角に2枚置くと即死させる',id:'judgment'}];
 /* collectable characters; the chains after them only appear through 絶対時間 */
 const N=60,ALL=C.slice(0,N).map((_,i)=>i),CHAINS=[60,61,62,63,64];
 const ACTS=[
@@ -357,7 +358,7 @@ const ACTS=[
  {n:'極悪非道の盗賊団',no:2,s:'相手の手札のキャラすべてのATKを-4する。'},
  {n:'野の春',no:2,s:'【誓約】自分のHPが60以下で発動。自分のHPを15回復する。'},
  {n:'親父に会いに行くんだ',no:2,s:'自分の手札のキャラ1枚のATKを+7する。',pick:true},
- {n:'絶対時間',no:8,s:'盤面に自分の「クラピカ」が1体以上いると発動。手札がすべて5本の鎖に変化する。'}];
+ {n:'絶対時間',no:8,s:'3ターン目以降、盤面に自分の「クラピカ」が1体以上いると発動。手札がすべて5本の鎖に変化する。'}];
 const okActs=a=>Array.isArray(a)&&a.length<=3&&a.every(i=>Number.isInteger(i)&&ACTS[i])&&new Set(a).size===a.length;
 /* why a card cannot be played right now ('' = it can) */
 function blocked(p,a,t){
@@ -365,6 +366,7 @@ function blocked(p,a,t){
   if(S.acted)return'アクションカードは1ターンに1枚です';
   if(ACTS[a].pick&&!S.hand[p].includes(t))return'対象のキャラがいません';
   if(a===2&&S.hp[p]>60)return'自分のHPが60以下の時に使えます';
+  if(a===4&&S.played[p]<2)return'3ターン目から使えます';
   if(a===4&&!S.b.some(d=>d&&d.p===p&&(d.c===10||d.c===41)))return'自分のクラピカが盤面にいる時に使えます';
   return'';
 }
@@ -464,9 +466,8 @@ function outcome(s,m,ci){
     if(card.id==='room'&&isCorner(m.i))dmg+=20;
     if(card.id==='bug'&&combos(s.b,m.i,p).length)dmg+=10;
     if(card.id==='double')dmg+=Math.round(atk/2);
-    if(card.id==='stealc')dmg+=turned.reduce((t,j)=>Math.max(t,s.b[j].a),0);
-    if(card.id==='dowsing')dmg+=2*b.filter(d=>d&&d.p===o).length;
-    if(card.id==='judgment'&&s.hp[o]<=100)dmg+=20;
+    if(card.id==='stealc')dmg+=.75*turned.reduce((t,j)=>Math.max(t,s.b[j].a),0);
+    if(card.id==='dowsing')dmg+=b.filter(d=>d&&d.p===o).length;
     const near=side=>DIRS.filter(([dr,dc])=>{const y=(m.i/6|0)+dr,x=m.i%6+dc,d=y>=0&&y<6&&x>=0&&x<6&&b[y*6+x];return d&&(!side||d.p===side)}).length;
     if(card.id==='missile')dmg+=4*near(o);
     if(card.id==='orb'&&turned.length>=3)dmg+=15;
@@ -507,16 +508,16 @@ function outcome(s,m,ci){
     if(card.id==='butler')heal=8;
     if(card.id==='ten')heal=12;
     if(card.id==='melody')heal=15;
-    if(card.id==='holy')heal=30;
-    if(card.id==='stealc')heal=10;
+    if(card.id==='holy')heal=20;
+    if(card.id==='stealc')heal=5;
     if(card.id==='fortune')heal=6;
     if(combo.length&&(card.id==='steal'||combo.some(j=>C[s.b[j].c].id==='steal')))heal+=3;
-    skip=(card.id==='narukami'&&turned.length>=4)||card.id==='jail';
-    if(heal||skip||card.id==='emperor')skill=true;
+    skip=(card.id==='narukami'&&turned.length>=4);
+    if(heal||skip||['emperor','jail','judgment'].includes(card.id))skill=true;
   }
   for(const j of turned)b[j]={...b[j],p,et:false};
   b[m.i]={p,c:ci,a:atk,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor'};
-  return{b,dmg,heal,drain,skip,turned,skill,why,combo};
+  return{b,dmg,heal,drain,skip,turned,skill,why,combo,at:m.i};
 }
 
 const myDeck=()=>opt.deck.length>=MIN?opt.deck.slice():auto(owned);
@@ -527,7 +528,7 @@ function begin(mode,foe,d1,d2,first=1,a1=[],a2=[]){
   const b=Array(36).fill(null);
   for(const[i,p]of[[14,2],[15,1],[20,1],[21,2]])b[i]={p,c:null,a:10};
   const deck={1:d1.slice(),2:d2.slice()};
-  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,over:false,msg:'対戦スタート！',fresh:null,turned:[]};
+  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
   $('ov').hidden=true;render();
 }
 const myActs=()=>opt.acts.slice(),cpuActs=()=>mix([0,1,2,3,4]).slice(0,3);
@@ -593,6 +594,8 @@ const discEl=(d,battle)=>{
   return x;
 };
 
+/* which cards チェーンジェイル locks: the same on every screen */
+const jailed=(hand,seed)=>{const h=c=>Math.imul(c+1+seed*67,2654435761)>>>0;return hand.slice().sort((x,y)=>h(x)-h(y)).slice(0,3)};
 function advance(ci,r,quiet){
   const p=S.turn,o=3-p,battle=S.mode==='battle';
   S.b=r.b;
@@ -604,6 +607,13 @@ function advance(ci,r,quiet){
     S.msg=`${name(p)}の${C[ci].n}：${r.turned.length}枚返して ${r.combo.length?r.combo.length+'コンボ・':''}${r.dmg}ダメージ${r.heal?`、${r.heal}回復`:''}${r.drain?`（自分のHP-${r.drain}）`:''}`;
   }else S.msg=`${name(p)}が${r.turned.length}枚返した`;
   sel=0;S.n++;S.acted=null;
+  if(battle){
+    const id=C[ci].id;
+    S.played[p]++;S.ban[p]=[];
+    if(id==='jail'){S.ban[o]=jailed(S.hand[o],S.n*36+r.at);S.msg+=`／${name(o)}の手札3枚を封じた`}
+    if(id==='judgment'&&S.judge[o]===null){S.judge[o]=0;S.msg+=`／${name(o)}に裁きの鎖`}
+    if(S.judge[p]!==null&&isCorner(r.at))S.judge[p]++;
+  }
   /* protection lasts for one turn of the other side: it ends once they have moved */
   const unlock=side=>S.b=S.b.map(d=>d&&d.lock&&d.p===side?{...d,lock:false}:d);
   unlock(o);
@@ -613,7 +623,8 @@ function advance(ci,r,quiet){
   else if(moves(S.b,p).length){S.msg+=`／${name(o)}は置けないのでパス`;if(!quiet)fx('banner','パス！',null,null,1000)}
   else S.over=true;
   /* a passed turn counts as that turn */
-  if(!S.over&&S.turn===p)unlock(p);
+  if(!S.over&&S.turn===p){unlock(p);S.ban[o]=[]}
+  if(battle&&S.judge[p]>=2){S.hp[p]=0;S.judged=o;S.over=true;S.turn=p;S.msg+=`／裁きの鎖！${name(p)}は即死`;if(!quiet)fx('banner','裁きの鎖！即死',null,null,1100)}
   if(!quiet&&!S.over&&S.turn!==p)fx('banner b'+S.turn,`${name(S.turn)}の番`,null,null,900);
 }
 async function play(m,ci){
@@ -686,14 +697,14 @@ function evalB(b,me){
 function cpuAct(){
   const p=S.turn;
   if(S.acted||Math.random()>(S.lv===1?.3:.8))return false;
-  const best=S.hand[p].reduce((x,c)=>C[c].a>C[x].a?c:x);
+  const best=S.hand[p].filter(c=>!S.ban[p].includes(c)).reduce((x,c)=>C[c].a>C[x].a?c:x);
   const a=[4,2,1,0,3].find(a=>S.acts[p].includes(a)&&!blocked(p,a,best));
   if(a===undefined)return false;
   announce(a,best);return true;
 }
 function cpu(){
   if(cpuAct())return;
-  const p=S.turn,o=3-p,ms=moves(S.b,p),cards=S.mode==='battle'?S.hand[p]:[null];
+  const p=S.turn,o=3-p,ms=moves(S.b,p),cards=S.mode==='battle'?S.hand[p].filter(c=>!S.ban[p].includes(c)):[null];
   let best=null,bv=-Infinity;
   for(const m of ms)for(const ci of cards){
     const r=outcome(S,m,ci);let v;
@@ -711,6 +722,7 @@ function cpu(){
       }
       v+=Math.random();
     }
+    if(S.judge[p]===1&&isCorner(m.i))v=-1e9;
     if(v>bv){bv=v;best={m,ci}}
   }
   play(best.m,best.ci);
@@ -725,6 +737,8 @@ function render(){
   const human=!S.over&&!busy&&local(S.turn),battle=S.mode==='battle';
   const ms=human?moves(S.b,S.turn):[];
   const hand=battle&&!S.watch?S.hand[S.foe==='two'?S.turn:me()]:[];
+  const banned=battle&&hand.length?S.ban[S.foe==='two'?S.turn:me()]:[];
+  if(banned.includes(hand[sel]))sel=hand.findIndex(c=>!banned.includes(c));
   const card=battle?hand[sel]:null;
   const chosen=ms.find(m=>m.i===pick);
   const pv=chosen?outcome(S,chosen,card):null;
@@ -760,11 +774,11 @@ function render(){
       el.innerHTML=`<div class="row"><span style="color:${col}">● ${name(p)}</span><span>${battle?'HP <b class="hp"></b>　':''}駒 <span class="cnt"></span></span></div>`+
         (battle?`<div class="gauge"><i class="lag"></i><i style="background:${col}"></i></div>`:'');
     }
-    el.querySelector('.cnt').textContent=count(p);
+    el.querySelector('.cnt').textContent=count(p)+(battle&&S.judge[p]!==null?`　⚖角 ${S.judge[p]}/2`:'');
     if(battle)setBar(p,S.hp[p]);
   }
   const msg=$('msg');
-  if(pv)msg.innerHTML=(battle?`<strong>${pv.dmg}ダメージ${pv.heal?`・${pv.heal}回復`:''}${pv.drain?`・自分-${pv.drain}`:''}${pv.skip?'・相手パス':''}</strong><span>${pv.why}</span>`:`<strong>${pv.turned.length}枚返せます</strong>`)+'<span class="go2">もう一度タップで決定</span>';
+  if(pv)msg.innerHTML=(battle?`<strong>${pv.dmg}ダメージ${pv.heal?`・${pv.heal}回復`:''}${pv.drain?`・自分-${pv.drain}`:''}${pv.skip?'・相手パス':''}</strong><span>${pv.why}</span>${S.judge[S.turn]!==null&&isCorner(pick)?`<span class="warn">${S.judge[S.turn]?'⚠ ここに置くと裁きの鎖で即死します':'⚠ 裁きの鎖：角はあと1枚で即死'}</span>`:''}`:`<strong>${pv.turned.length}枚返せます</strong>`)+'<span class="go2">もう一度タップで決定</span>';
   else if(human)msg.innerHTML=`<span>${S.msg}</span>${card!=null?`<span class="sk">${C[card].n}：${C[card].s}</span>`:''}<strong>${battle?'① 下でキャラを選ぶ　② 黄色のマスをタップ':'黄色のマスをタップ'}</strong>`;
   else msg.innerHTML=`<span>${S.msg}</span>`+(S.over?'':`<strong>${S.watch?(net&&net.lost?'対戦者の接続が切れています…':`観戦中：${name(S.turn)}の番`):S.foe==='net'?(net&&net.lost?'相手の接続が切れています…':'あいての番です…'):'CPUが考え中…'}</strong>`);
   renderActs(human,hand);
@@ -774,7 +788,8 @@ function render(){
     e.className='card'+(n===sel?' sel':'');
     e.innerHTML=`<img src="${IMG['f'+c.img]}" alt=""><span class="nm">${c.n}</span><span class="atk">⚔${Math.max(0,c.a+(d||0))}${d?`<i class="${d>0?'up':'down'}">${d>0?'+':''}${d}</i>`:''}</span>`;
     if(SSR.includes(ci))e.classList.add('ssr');
-    e.onclick=()=>{if(!busy){sel=n;render()}};
+    if(banned.includes(ci)){e.classList.add('ban');e.disabled=true}
+    e.onclick=()=>{if(!busy&&!banned.includes(ci)){sel=n;render()}};
     h.append(e);
   });
   if(!S.over&&!busy&&S.foe==='cpu'&&S.turn===2){clearTimeout(timer);timer=setTimeout(cpu,1000)}
@@ -867,7 +882,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato6-'+code);
+    const room=await lobbyRoom.join('majibato7-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -927,7 +942,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank9-'+slot,0,true);
+    const n=await connect('rank10-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
@@ -1048,7 +1063,7 @@ function pump(){
     }
     const m=moves(S.b,S.turn).find(v=>v.i===x[0]);
     const ci=S.mode==='battle'?x[1]:null;
-    if(!m||!(ci===null||S.hand[S.turn].includes(ci)))break;
+    if(!m||S.ban[S.turn].includes(ci)||!(ci===null||S.hand[S.turn].includes(ci)))break;
     const r=outcome(S,m,ci);
     if(!behind){play(m,ci);return}
     advance(ci,r,true);skipped=true;
@@ -1108,7 +1123,7 @@ function addRp(d){rp=Math.max(0,rp+d);store('rp',rp)}
 function loadRp(){try{rp=Math.max(0,parseInt(localStorage.getItem('rp'),10)||0)}catch(e){}}
 /* a rank match left unfinished counts as a loss */
 function forfeit(){let left=null;try{left=localStorage.getItem('rankPending')}catch(e){}if(left){store('rankPending',null);addRp(-10)}}
-const winner=()=>{if(S.forced)return S.forced;const a=count(1),b=count(2);return S.hp[1]!==S.hp[2]?(S.hp[1]>S.hp[2]?1:2):a===b?0:a>b?1:2};
+const winner=()=>{if(S.judged)return S.judged;if(S.forced)return S.forced;const a=count(1),b=count(2);return S.hp[1]!==S.hp[2]?(S.hp[1]>S.hp[2]?1:2):a===b?0:a>b?1:2};
 function settle(){
   if(!S.rank||S.rpText)return;
   const w=winner(),d=w===me()?30:w===3-me()?-10:0,before=tier(rp);
