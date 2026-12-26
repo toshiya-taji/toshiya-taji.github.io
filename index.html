@@ -372,7 +372,7 @@ const C=[
  {n:'ピトー',img:70,a:15,s:'返す駒の力の半分を追加',id:'full'},
  {n:'ブロヴーダ',img:71,a:12,s:'2枚以上返すと+8',id:'claw'},
  {n:'ラモット',img:72,a:10,s:'盤の端に置くと+9',id:'ramot'},
- {n:'ツェリードニヒ\u200b（10秒）',img:73,a:16,s:'相手の手札を見て2枚消す（手札は減ったまま）。4枚以上返すと+30',id:'setsuna'},
+ {n:'ツェリードニヒ\u200b（10秒）',img:73,a:16,s:'相手の手札を見て2枚消す（相手は次の次の番に4枚に戻る）。4枚以上返すと+30',id:'setsuna'},
  {n:'癒す親指の鎖',img:60,a:3,s:'置くとHPを17回復',id:'holy'},
  {n:'奪う人差し指の鎖',img:61,a:6,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
  {n:'束縛する中指の鎖',img:62,a:5,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
@@ -567,7 +567,7 @@ function begin(mode,foe,d1,d2,first=1,a1=[],a2=[]){
   const b=Array(36).fill(null);
   for(const[i,p]of[[14,2],[15,1],[20,1],[21,2]])b[i]={p,c:null,a:10};
   const deck={1:d1.slice(),2:d2.slice()};
-  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,size:{1:5,2:5},gp:{1:first===1?0:1,2:first===2?0:1},played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
+  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,size:{1:5,2:5},regain:{1:null,2:null},gp:{1:first===1?0:1,2:first===2?0:1},played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
   $('ov').hidden=true;render();
 }
 const myActs=()=>opt.acts.slice(),cpuActs=()=>mix([0,1,2,3,4]).slice(0,3);
@@ -664,7 +664,7 @@ function advance(ci,r,quiet,picks){
     if(id==='jail'){S.ban[o]=jailed(S.hand[o],S.n*36+r.at);S.msg+=`／${name(o)}の手札3枚を封じた`}
     if(id==='judgment'&&S.judge[o]===null){S.judge[o]=0;S.msg+=`／${name(o)}に裁きの鎖`}
     if(S.judge[p]!==null&&isCorner(r.at))S.judge[p]++;
-    if(id==='setsuna'&&okPicks(picks,S.hand[o])){const k=erase(o,picks);if(k)S.msg+=`／${name(o)}の手札を${k}枚消した`}
+    if(id==='setsuna'&&okPicks(picks,S.hand[o])){const k=erase(o,picks);if(k)S.regain[o]=S.played[o]+1;if(k)S.msg+=`／${name(o)}の手札を${k}枚消した`}
   }
   /* protection lasts for one turn of the other side: it ends once they have moved */
   const unlock=side=>S.b=S.b.map(d=>d&&d.lock&&d.p===side?{...d,lock:false}:d);
@@ -675,8 +675,20 @@ function advance(ci,r,quiet,picks){
   else if(moves(S.b,p).length){S.msg+=`／${name(o)}は置けないのでパス`;if(!quiet)fx('banner','パス！',null,null,1000)}
   else S.over=true;
   /* a passed turn counts as that turn */
-  if(!S.over&&S.turn===p){unlock(p);S.ban[o]=[];if(battle)S.gp[o]=Math.min(GP_MAX,S.gp[o]+1)}
+  if(!S.over&&S.turn===p){unlock(p);S.ban[o]=[];if(S.regain[o]!==null)S.regain[o]--;if(battle)S.gp[o]=Math.min(GP_MAX,S.gp[o]+1)}
   if(battle&&S.judge[p]>=2){S.hp[p]=0;S.judged=o;S.over=true;S.turn=p;S.msg+=`／裁きの鎖！${name(p)}は即死`;if(!quiet)fx('banner','裁きの鎖！即死',null,null,1100)}
+  /* two turns after losing cards, that side draws back up to four */
+  const side=S.turn;
+  if(battle&&!S.over&&S.regain[side]!==null&&S.played[side]>=S.regain[side]){
+    S.regain[side]=null;S.size[side]=Math.max(S.size[side],4);
+    const h=S.hand[side],had=h.length;
+    while(h.length<S.size[side]){
+      if(!S.deck[side].length){S.deck[side]=S.used[side];S.used[side]=[]}
+      if(!S.deck[side].length)break;
+      h.push(S.deck[side].shift());
+    }
+    if(h.length>had)S.msg+=`／${name(side)}はドローして手札${h.length}枚`;
+  }
   if(!quiet&&!S.over&&S.turn!==p)fx('banner b'+S.turn,`${name(S.turn)}の番`,null,null,900);
 }
 /* 刹那の10秒: the clock runs down while two futures split away */
@@ -950,7 +962,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato12-'+code);
+    const room=await lobbyRoom.join('majibato13-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -1010,7 +1022,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank15-'+slot,0,true);
+    const n=await connect('rank16-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
