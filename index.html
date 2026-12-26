@@ -382,7 +382,7 @@ const C=[
  {n:'ブロヴーダ',gp:1,img:71,a:12,s:'2枚以上返すと+8',id:'claw'},
  {n:'ラモット',gp:0,img:72,a:10,s:'盤の端に置くと+9',id:'ramot'},
  {n:'ツェリードニヒ\u200b（10秒）',gp:4,img:73,a:16,s:'相手の手札を見て2枚消す（相手は次の次の番に4枚に戻る）。4枚以上返すと+30',id:'setsuna'},
- {n:'ジャイロ',gp:2,img:74,a:10,s:'4ターンの間、受けるダメージ-6・自分の番の終わりに5回復・相手がコンボすると手札の攻撃力+7',id:'gyro'},
+ {n:'ジャイロ',gp:2,img:74,a:10,s:'4ターンの間、受けるダメージ-6・自分の番の終わりに5回復・相手がコンボすると手札の攻撃力+2',id:'gyro'},
  {n:'癒す親指の鎖',gp:0,img:60,a:3,s:'置くとHPを17回復',id:'holy'},
  {n:'奪う人差し指の鎖',gp:0,img:61,a:6,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
  {n:'束縛する中指の鎖',gp:0,img:62,a:5,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
@@ -682,7 +682,7 @@ function advance(ci,r,quiet,picks){
     if(id==='judgment'&&S.judge[o]===null){S.judge[o]=0;S.msg+=`／${name(o)}に裁きの鎖`}
     if(S.judge[p]!==null&&isCorner(r.at))S.judge[p]++;
     if(id==='gyro')S.guard[p]=S.played[p]+3;
-    if(r.combo.length&&guarded(S,o)){for(const c of S.hand[o])S.mod[o][c]=(S.mod[o][c]||0)+7;S.msg+=`／ジャイロ：${name(o)}の手札の攻撃力+7`}
+    if(r.combo.length&&guarded(S,o)){for(const c of S.hand[o])S.mod[o][c]=(S.mod[o][c]||0)+2;S.msg+=`／ジャイロ：${name(o)}の手札の攻撃力+2`}
     if(guarded(S,p)&&S.hp[p]>0){const k=Math.min(5,MAXHP-S.hp[p]);if(k){S.hp[p]+=k;S.msg+=`／ジャイロで${k}回復`}}
     if(id==='setsuna'&&okPicks(picks,S.hand[o])){const k=erase(o,picks);if(k)S.regain[o]=S.played[o]+1;if(k)S.msg+=`／${name(o)}の手札を${k}枚消した`}
   }
@@ -987,7 +987,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato18-'+code);
+    const room=await lobbyRoom.join('majibato19-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -1047,7 +1047,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank21-'+slot,0,true);
+    const n=await connect('rank22-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
