@@ -302,7 +302,7 @@ const C=[
  {n:'ゴトー',img:13,a:12,s:'盤の端に置くと+4',id:'edge'},
  {n:'ユピー',img:14,a:18,s:'自分のHPが100以下で1.5倍',id:'rage'},
  {n:'ノブナガ',img:15,a:15,s:'3枚以上返すとダメージ2倍',id:'iai'},
- {n:'フェイタン',img:16,a:15,s:'HP30以下で減ったHPの半分を追加。コンボ時は14ダメージ',id:'pain'},
+ {n:'フェイタン',img:16,a:15,s:'HP30以下で減ったHPの半分を追加。コンボ時は5ダメージ',id:'pain'},
  {n:'マチ',img:17,a:12,s:'返した枚数×3のHPを回復',id:'stitch'},
  {n:'カルト',img:18,a:10,s:'自分の駒が相手より少ないと+5',id:'under'},
  {n:'ヒソカ',img:19,a:18,s:'コンボするとさらに+8',id:'trick'},
@@ -346,19 +346,19 @@ const C=[
  {n:'パリストン',img:57,a:12,s:'自分の駒が相手より少ないと+10',id:'paris'},
  {n:'ポックル',img:58,a:12,s:'2枚以上返すと+7',id:'rainbow'},
  {n:'ポンズ',img:59,a:10,s:'周囲の駒1つにつき+2',id:'bee'},
- {n:'ゴンさん',img:65,a:18,s:'ダメージ1.5倍。代わりに自分のHPが15減る',id:'gonsan'},
- {n:'キルア​（電光石火）',img:66,a:16,s:'返した駒1枚につき+5',id:'godspeed'},
+ {n:'ゴンさん',img:65,a:18,s:'ダメージ2倍。代わりに自分のHPが20減る',id:'gonsan'},
+ {n:'キルア​（電光石火）',img:66,a:16,s:'盤にいる間、10以上受けたらその0.25倍を相手に返す',id:'godspeed'},
  {n:'ゴン​（天空闘技場）',img:67,a:12,s:'1枚だけ返すと+8',id:'arena'},
  {n:'ヒソカ​（天空闘技場）',img:68,a:15,s:'返した敵キャラ1人につき+5',id:'gum'},
  {n:'シャウアプフ',img:69,a:15,s:'相手のキャラ駒1つにつき+2',id:'pouf'},
  {n:'ピトー',img:70,a:15,s:'返す駒の力の半分を追加',id:'full'},
  {n:'ブロヴーダ',img:71,a:12,s:'2枚以上返すと+8',id:'claw'},
  {n:'ラモット',img:72,a:10,s:'盤の端に置くと+9',id:'ramot'},
- {n:'癒す親指の鎖',img:60,a:12,s:'置くとHPを17回復',id:'holy'},
- {n:'奪う人差し指の鎖',img:61,a:12,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
- {n:'束縛する中指の鎖',img:62,a:16,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
- {n:'導く薬指の鎖',img:63,a:14,s:'相手の駒1つにつき+1',id:'dowsing'},
- {n:'律する小指の鎖',img:64,a:18,s:'発動後、相手が角に2枚置くと即死させる',id:'judgment'}];
+ {n:'癒す親指の鎖',img:60,a:3,s:'置くとHPを17回復',id:'holy'},
+ {n:'奪う人差し指の鎖',img:61,a:6,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
+ {n:'束縛する中指の鎖',img:62,a:5,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
+ {n:'導く薬指の鎖',img:63,a:4,s:'相手の駒1つにつき+1',id:'dowsing'},
+ {n:'律する小指の鎖',img:64,a:8,s:'発動後、相手が角に2枚置くと即死させる',id:'judgment'}];
 /* collectable characters; the chains after them only appear through 絶対時間 */
 const N=68,ALL=C.slice(0,N).map((_,i)=>i),CHAINS=[68,69,70,71,72];
 const ACTS=[
@@ -426,7 +426,7 @@ const isCorner=i=>[0,5,30,35].includes(i);
 function shuffle(){const d=ALL.slice();for(let i=d.length-1;i;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
 
 /* フェイタン's combo (オーラヒット) is a fixed 9 */
-const comboPower=d=>C[d.c].id==='pain'?14:d.a;
+const comboPower=d=>C[d.c].id==='pain'?5:d.a;
 /* damage, heal and resulting board for one move */
 function outcome(s,m,ci){
   const p=s.turn,o=3-p,card=ci==null?null:C[ci];
@@ -485,8 +485,7 @@ function outcome(s,m,ci){
     if(card.id==='paris'&&b.filter(d=>d&&d.p===p).length<b.filter(d=>d&&d.p===o).length)dmg+=10;
     if(card.id==='rainbow'&&turned.length>=2)dmg+=7;
     if(card.id==='bee')dmg+=2*near(0);
-    if(card.id==='gonsan')dmg*=1.5;
-    if(card.id==='godspeed')dmg+=5*turned.length;
+    if(card.id==='gonsan')dmg*=2;
     if(card.id==='arena'&&turned.length===1)dmg+=8;
     if(card.id==='gum')dmg+=5*turned.filter(j=>s.b[j].c!=null).length;
     if(card.id==='pouf')dmg+=2*b.filter(d=>d&&d.p===o&&d.c!=null).length;
@@ -513,8 +512,10 @@ function outcome(s,m,ci){
     /* each scarlet-eyes piece still in effect adds 8 to the cost; the boost does not stack */
     const eyes=s.b.filter(d=>d&&d.p===p&&d.et).length+(card.id==='emperor'?1:0);
     if(eyes){dmg*=1.25;drain+=8*eyes;why+=' ×1.25（エンペラータイム）'}
-    if(card.id==='gonsan')drain+=15;
+    if(card.id==='gonsan')drain+=20;
     dmg=Math.round(dmg);
+    /* 電光石火: the defender's Killua strikes back, unless this move flips that piece */
+    if(dmg>=10&&s.b.some((d,j)=>d&&d.p===o&&d.ct&&!turned.includes(j))){const back=Math.round(dmg*.25);drain+=back;why+=`／電光石火の反撃-${back}`}
     if(card.id==='heal')heal=5;
     if(card.id==='drain')heal=Math.round(dmg/2);
     if(card.id==='stitch')heal=3*turned.length;
@@ -529,10 +530,10 @@ function outcome(s,m,ci){
     if(card.id==='fortune')heal=6;
     if(combo.length&&(card.id==='steal'||combo.some(j=>C[s.b[j].c].id==='steal')))heal+=3;
     skip=(card.id==='narukami'&&turned.length>=4);
-    if(heal||skip||['emperor','jail','judgment'].includes(card.id))skill=true;
+    if(heal||skip||['emperor','jail','judgment','godspeed'].includes(card.id))skill=true;
   }
-  for(const j of turned)b[j]={...b[j],p,et:false};
-  b[m.i]={p,c:ci,a:atk,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor'};
+  for(const j of turned)b[j]={...b[j],p,et:false,ct:false};
+  b[m.i]={p,c:ci,a:atk,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor',ct:!!card&&card.id==='godspeed'};
   return{b,dmg,heal,drain,skip,turned,skill,why,combo,at:m.i};
 }
 
@@ -767,6 +768,7 @@ function render(){
       if(pv&&pv.combo.includes(i))e.classList.add('combo');
       if(pv&&pv.turned.includes(i)){e.classList.add('target');x.classList.add('will')}
       if(d.et)x.style.boxShadow='0 0 10px 4px #ff2b2b';
+      if(d.ct)x.style.boxShadow='0 0 10px 4px #5ad8ff';
       e.append(x);
     }
     const m=ms.find(m=>m.i===i);
@@ -898,7 +900,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato8-'+code);
+    const room=await lobbyRoom.join('majibato9-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -958,7 +960,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank11-'+slot,0,true);
+    const n=await connect('rank12-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
@@ -1122,7 +1124,7 @@ function savedOwned(){
   return START.slice();
 }
 const rare=i=>SSR.includes(i)?'SSR':'R';
-const DECK=20,MIN=8,SSR_MAX=2,CAP=84;
+const DECK=20,MIN=8,SSR_MAX=4,CAP=88;
 const cost=i=>SSR.includes(i)?6:C[i].a>=15?4:C[i].a>=12?3:2;
 const total=d=>d.reduce((t,i)=>t+cost(i),0);
 const ssrs=d=>d.filter(i=>SSR.includes(i)).length;
@@ -1183,7 +1185,7 @@ function deckScreen(){
   $('box').innerHTML=`<h2>キャラを選ぶ（${n}/${DECK}）</h2>
   <p class="limits">コスト <b>${total(opt.deck)}</b>/${CAP}　SSR <b>${ssrs(opt.deck)}</b>/${SSR_MAX}</p>
   ${GROUPS.map(([t,ids])=>`<fieldset class="group"><legend>${t}（${ids.filter(i=>owned.includes(i)).length}/${ids.length}）</legend><div class="roster5">${ids.map(i=>[C[i],i]).map(([c,i])=>owned.includes(i)?`<button data-c="${i}" class="${opt.deck.includes(i)?'on':''}"><img src="${IMG['f'+c.img]}" alt=""><em class="cost${SSR.includes(i)?' ssr':''}">${cost(i)}</em><span>${c.n}</span></button>`:`<button class="no" disabled><img src="${IMG['f'+c.img]}" alt=""><span>未入手</span></button>`).join('')}</div></fieldset>`).join('')}
-  <div class="info">${c?`<b>${c.n}　${rare(info)}　攻撃 ${c.a}　コスト ${cost(info)}</b><br>${c.s}${warn?`<br><strong class="warn">${warn}</strong>`:''}`:'タップで選択／解除（8〜20体・SSRは2体まで）。1体も選ばない場合はおまかせになります。'}</div>
+  <div class="info">${c?`<b>${c.n}　${rare(info)}　攻撃 ${c.a}　コスト ${cost(info)}</b><br>${c.s}${warn?`<br><strong class="warn">${warn}</strong>`:''}`:'タップで選択／解除（8〜20体・SSRは4体まで）。1体も選ばない場合はおまかせになります。'}</div>
   <div class="seg"><button id="rnd">おまかせ編成</button><button id="clr">すべて外す</button></div>
   <button class="go" id="ok"${n&&n<MIN?' disabled':''}>${n&&n<MIN?`あと${MIN-n}体選んでください`:'決定'}</button>`;
   $('ov').hidden=false;
