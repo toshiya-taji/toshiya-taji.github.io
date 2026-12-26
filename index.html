@@ -210,6 +210,8 @@ header button{font-size:13px;padding:7px 9px;background:#141828d9}
 .atk i{font-style:normal;font-size:9px;margin-left:2px}.atk i.up{color:#6f6}.atk i.down{color:#f77}
 .cut em{display:block;font-size:11px}
 #hand .card.ban{filter:grayscale(1) brightness(.45)}
+.act em{display:block;font-style:normal;color:var(--gold)}
+.actlist span{display:block;font-size:12px;font-weight:900;color:var(--gold);text-align:center}
 </style>
 </head>
 <body>
@@ -362,16 +364,18 @@ const C=[
 /* collectable characters; the chains after them only appear through 絶対時間 */
 const N=68,ALL=C.slice(0,N).map((_,i)=>i),CHAINS=[68,69,70,71,72];
 const ACTS=[
- {n:'誓いのチュー',no:6,s:'自分の手札のキャラ1枚のATKを+10する。',pick:true},
- {n:'極悪非道の盗賊団',no:2,s:'相手の手札のキャラすべてのATKを-4する。'},
- {n:'野の春',no:2,s:'【誓約】自分のHPが60以下で発動。自分のHPを15回復する。'},
- {n:'親父に会いに行くんだ',no:2,s:'自分の手札のキャラ1枚のATKを+7する。',pick:true},
- {n:'絶対時間',no:8,s:'3ターン目以降、盤面に自分の「クラピカ」が1体以上いると発動。手札がすべて5本の鎖に変化する。'}];
+ {n:'誓いのチュー',gp:6,no:6,s:'自分の手札のキャラ1枚のATKを+10する。',pick:true},
+ {n:'極悪非道の盗賊団',gp:2,no:2,s:'相手の手札のキャラすべてのATKを-4する。'},
+ {n:'野の春',gp:2,no:2,s:'【誓約】自分のHPが60以下で発動。自分のHPを15回復する。'},
+ {n:'親父に会いに行くんだ',gp:4,no:2,s:'自分の手札のキャラ1枚のATKを+7する。',pick:true},
+ {n:'絶対時間',gp:6,no:8,s:'3ターン目以降、盤面に自分の「クラピカ」が1体以上いると発動。手札がすべて5本の鎖に変化する。'}];
+const GP_MAX=10;
 const okActs=a=>Array.isArray(a)&&a.length<=3&&a.every(i=>Number.isInteger(i)&&ACTS[i])&&new Set(a).size===a.length;
 /* why a card cannot be played right now ('' = it can) */
 function blocked(p,a,t){
   if(!S.acts[p].includes(a))return'使用済みです';
   if(S.acted)return'アクションカードは1ターンに1枚です';
+  if(S.gp[p]<ACTS[a].gp)return`GPが足りません（必要${ACTS[a].gp}／今${S.gp[p]}）`;
   if(ACTS[a].pick&&!S.hand[p].includes(t))return'対象のキャラがいません';
   if(a===2&&S.hp[p]>60)return'自分のHPが60以下の時に使えます';
   if(a===4&&S.played[p]<2)return'3ターン目から使えます';
@@ -380,7 +384,7 @@ function blocked(p,a,t){
 }
 function useAct(a,t){
   const p=S.turn,o=3-p,m=S.mod;
-  S.acts[p]=S.acts[p].filter(x=>x!==a);S.acted=[a,t];
+  S.acts[p]=S.acts[p].filter(x=>x!==a);S.acted=[a,t];S.gp[p]-=ACTS[a].gp;
   if(a===0||a===3)m[p][t]=(m[p][t]||0)+(a===0?10:7);
   if(a===1)for(const c of S.hand[o])m[o][c]=(m[o][c]||0)-4;
   if(a===2)S.hp[p]=Math.min(MAXHP,S.hp[p]+15);
@@ -545,7 +549,7 @@ function begin(mode,foe,d1,d2,first=1,a1=[],a2=[]){
   const b=Array(36).fill(null);
   for(const[i,p]of[[14,2],[15,1],[20,1],[21,2]])b[i]={p,c:null,a:10};
   const deck={1:d1.slice(),2:d2.slice()};
-  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
+  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,gp:{1:first===1?0:1,2:first===2?0:1},played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
   $('ov').hidden=true;render();
 }
 const myActs=()=>opt.acts.slice(),cpuActs=()=>mix([0,1,2,3,4]).slice(0,3);
@@ -626,7 +630,7 @@ function advance(ci,r,quiet){
   sel=0;S.n++;S.acted=null;
   if(battle){
     const id=C[ci].id;
-    S.played[p]++;S.ban[p]=[];
+    S.played[p]++;S.ban[p]=[];S.gp[p]=Math.min(GP_MAX,S.gp[p]+1);
     if(id==='jail'){S.ban[o]=jailed(S.hand[o],S.n*36+r.at);S.msg+=`／${name(o)}の手札3枚を封じた`}
     if(id==='judgment'&&S.judge[o]===null){S.judge[o]=0;S.msg+=`／${name(o)}に裁きの鎖`}
     if(S.judge[p]!==null&&isCorner(r.at))S.judge[p]++;
@@ -640,7 +644,7 @@ function advance(ci,r,quiet){
   else if(moves(S.b,p).length){S.msg+=`／${name(o)}は置けないのでパス`;if(!quiet)fx('banner','パス！',null,null,1000)}
   else S.over=true;
   /* a passed turn counts as that turn */
-  if(!S.over&&S.turn===p){unlock(p);S.ban[o]=[]}
+  if(!S.over&&S.turn===p){unlock(p);S.ban[o]=[];if(battle)S.gp[o]=Math.min(GP_MAX,S.gp[o]+1)}
   if(battle&&S.judge[p]>=2){S.hp[p]=0;S.judged=o;S.over=true;S.turn=p;S.msg+=`／裁きの鎖！${name(p)}は即死`;if(!quiet)fx('banner','裁きの鎖！即死',null,null,1100)}
   if(!quiet&&!S.over&&S.turn!==p)fx('banner b'+S.turn,`${name(S.turn)}の番`,null,null,900);
 }
@@ -792,7 +796,7 @@ function render(){
       el.innerHTML=`<div class="row"><span style="color:${col}">● ${name(p)}</span><span>${battle?'HP <b class="hp"></b>　':''}駒 <span class="cnt"></span></span></div>`+
         (battle?`<div class="gauge"><i class="lag"></i><i style="background:${col}"></i></div>`:'');
     }
-    el.querySelector('.cnt').textContent=count(p)+(battle&&S.judge[p]!==null?`　⚖角 ${S.judge[p]}/2`:'');
+    el.querySelector('.cnt').textContent=count(p)+(battle?`　GP ${S.gp[p]}`:'')+(battle&&S.judge[p]!==null?`　⚖角 ${S.judge[p]}/2`:'');
     if(battle)setBar(p,S.hp[p]);
   }
   const msg=$('msg');
@@ -820,7 +824,7 @@ function renderActs(human,hand){
   for(const a of S.acts[p]){
     const e=document.createElement('button');
     e.className='act'+(human&&!blocked(p,a,hand[sel])?'':' no');
-    e.innerHTML=`<img src="${IMG['a'+a]}" alt=""><span>${ACTS[a].n}</span>`;
+    e.innerHTML=`<img src="${IMG['a'+a]}" alt=""><span>${ACTS[a].n}<em>GP ${ACTS[a].gp}</em></span>`;
     e.onclick=()=>showAct(a);
     box.append(e);
   }
@@ -830,7 +834,7 @@ function showAct(a){
   const human=local(S.turn),p=S.foe==='two'?S.turn:me(),t=S.hand[p][sel],g=gen,n=S.n;
   const why=human?blocked(p,a,t):'自分の番に使えます';
   $('box').innerHTML=`<img class="actbig" src="${IMG['a'+a]}" alt="${ACTS[a].n}">
-  <p style="text-align:center"><b>${ACTS[a].n}</b><br>${ACTS[a].s}${ACTS[a].pick&&!why?`<br>対象：<b>${C[t].n}</b>（手札で選んでいるキャラ）`:''}${why?`<br><strong class="warn">${why}</strong>`:''}</p>
+  <p style="text-align:center"><b>${ACTS[a].n}</b>　消費GP ${ACTS[a].gp}（今 ${S.gp[p]}）<br>${ACTS[a].s}${ACTS[a].pick&&!why?`<br>対象：<b>${C[t].n}</b>（手札で選んでいるキャラ）`:''}${why?`<br><strong class="warn">${why}</strong>`:''}</p>
   <button class="go" id="use"${why?' disabled':''}>使う</button><p></p><button style="width:100%" id="bk">閉じる</button>`;
   $('ov').hidden=false;
   $('bk').onclick=()=>{$('ov').hidden=true};
@@ -839,8 +843,8 @@ function showAct(a){
 /* action card selection (up to three) */
 function actScreen(){
   $('box').innerHTML=`<h2>アクションカード（${opt.acts.length}/3）</h2>
-  <div class="actlist">${ACTS.map((c,i)=>`<button data-a="${i}" class="${opt.acts.includes(i)?'on':''}"><img src="${IMG['a'+i]}" alt="${c.n}"></button>`).join('')}</div>
-  <p>1ターンに1枚、キャラを置く前に使えます。各カードは1試合に1回です。</p>
+  <div class="actlist">${ACTS.map((c,i)=>`<button data-a="${i}" class="${opt.acts.includes(i)?'on':''}"><img src="${IMG['a'+i]}" alt="${c.n}"><span>GP ${c.gp}</span></button>`).join('')}</div>
+  <p>1ターンに1枚、キャラを置く前に使えます。各カードは1試合に1回です。<br>GPは自分のターンが終わるたびに1たまります（最大10）。最初は先攻が0、後攻が1です。</p>
   <button class="go" id="ok">決定</button>`;
   $('ov').hidden=false;
   $('box').querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{
@@ -900,7 +904,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato9-'+code);
+    const room=await lobbyRoom.join('majibato10-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -960,7 +964,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank12-'+slot,0,true);
+    const n=await connect('rank13-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
