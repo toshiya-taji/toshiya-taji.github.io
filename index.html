@@ -372,7 +372,7 @@ const C=[
  {n:'ピトー',img:70,a:15,s:'返す駒の力の半分を追加',id:'full'},
  {n:'ブロヴーダ',img:71,a:12,s:'2枚以上返すと+8',id:'claw'},
  {n:'ラモット',img:72,a:10,s:'盤の端に置くと+9',id:'ramot'},
- {n:'ツェリードニヒ\u200b（10秒）',img:73,a:16,s:'相手の手札を見て2枚消す。4枚以上返すと+30',id:'setsuna'},
+ {n:'ツェリードニヒ\u200b（10秒）',img:73,a:16,s:'相手の手札を見て2枚消す（手札は減ったまま）。4枚以上返すと+30',id:'setsuna'},
  {n:'癒す親指の鎖',img:60,a:3,s:'置くとHPを17回復',id:'holy'},
  {n:'奪う人差し指の鎖',img:61,a:6,s:'返す駒の一番高い力の0.75倍を追加＆HPを5回復',id:'stealc'},
  {n:'束縛する中指の鎖',img:62,a:5,s:'次のターン、相手の手札をランダムで3枚使えなくする',id:'jail'},
@@ -567,7 +567,7 @@ function begin(mode,foe,d1,d2,first=1,a1=[],a2=[]){
   const b=Array(36).fill(null);
   for(const[i,p]of[[14,2],[15,1],[20,1],[21,2]])b[i]={p,c:null,a:10};
   const deck={1:d1.slice(),2:d2.slice()};
-  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,gp:{1:first===1?0:1,2:first===2?0:1},played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
+  S={mode,foe,lv:opt.lv,b,turn:first,n:0,hp:{1:MAXHP,2:MAXHP},deck,hand:{1:deck[1].splice(0,5),2:deck[2].splice(0,5)},used:{1:[],2:[]},acts:{1:a1.slice(),2:a2.slice()},mod:{1:{},2:{}},acted:null,size:{1:5,2:5},gp:{1:first===1?0:1,2:first===2?0:1},played:{1:0,2:0},ban:{1:[],2:[]},judge:{1:null,2:null},over:false,msg:'対戦スタート！',fresh:null,turned:[]};
   $('ov').hidden=true;render();
 }
 const myActs=()=>opt.acts.slice(),cpuActs=()=>mix([0,1,2,3,4]).slice(0,3);
@@ -634,18 +634,16 @@ const discEl=(d,battle)=>{
 };
 
 /* which cards チェーンジェイル locks: the same on every screen */
-const jailed=(hand,seed)=>{const h=c=>Math.imul(c+1+seed*67,2654435761)>>>0;return hand.slice().sort((x,y)=>h(x)-h(y)).slice(0,3)};
+const jailed=(hand,seed)=>{const h=c=>Math.imul(c+1+seed*67,2654435761)>>>0;return hand.slice().sort((x,y)=>h(x)-h(y)).slice(0,Math.min(3,hand.length-1))};
 /* the cards 刹那の10秒 may remove, and the CPU's choice of them */
 const strongest=hand=>hand.slice().sort((x,y)=>C[y].a-C[x].a).slice(0,2);
 const okPicks=(x,hand)=>Array.isArray(x)&&x.length<=2&&new Set(x).size===x.length&&x.every(c=>hand.includes(c));
 function erase(o,picks){
   let done=0;
   for(const c of picks){
-    /* never leave fewer cards than one full hand */
-    if(S.hand[o].length+S.deck[o].length+S.used[o].length<=5)break;
-    S.hand[o].splice(S.hand[o].indexOf(c),1);delete S.mod[o][c];done++;
-    if(!S.deck[o].length){S.deck[o]=S.used[o];S.used[o]=[]}
-    if(S.deck[o].length)S.hand[o].push(S.deck[o].shift());
+    /* the hand stays smaller for the rest of the match, but never drops below one card */
+    if(S.hand[o].length<=1||S.size[o]<=1)break;
+    S.hand[o].splice(S.hand[o].indexOf(c),1);delete S.mod[o][c];S.size[o]--;done++;
   }
   return done;
 }
@@ -656,7 +654,7 @@ function advance(ci,r,quiet,picks){
     S.hp[o]=Math.max(0,S.hp[o]-r.dmg);S.hp[p]=Math.max(0,Math.min(MAXHP,S.hp[p]+r.heal)-r.drain);
     const h=S.hand[p];h.splice(h.indexOf(ci),1);if(ci<N)S.used[p].push(ci);delete S.mod[p][ci];
     if(!S.deck[p].length){S.deck[p]=S.used[p];S.used[p]=[]}
-    if(S.deck[p].length)h.push(S.deck[p].shift());
+    if(h.length<S.size[p]&&S.deck[p].length)h.push(S.deck[p].shift());
     S.msg=`${name(p)}の${C[ci].n}：${r.turned.length}枚返して ${r.combo.length?r.combo.length+'コンボ・':''}${r.dmg}ダメージ${r.heal?`、${r.heal}回復`:''}${r.drain?`（自分のHP-${r.drain}）`:''}`;
   }else S.msg=`${name(p)}が${r.turned.length}枚返した`;
   sel=0;S.n++;S.acted=null;
@@ -952,7 +950,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato11-'+code);
+    const room=await lobbyRoom.join('majibato12-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -1012,7 +1010,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank14-'+slot,0,true);
+    const n=await connect('rank15-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
@@ -1141,7 +1139,7 @@ function pump(){
   if(skipped){render();if(S.over)result()}
 }
 function pickScreen(m,ci){
-  const o=3-S.turn,g=gen,n=S.n,hand=S.hand[o].slice(),need=Math.min(2,hand.length),sel=[];
+  const o=3-S.turn,g=gen,n=S.n,hand=S.hand[o].slice(),need=Math.min(2,hand.length-1,S.size[o]-1),sel=[];
   const draw=()=>{
     $('box').innerHTML=`<h2>刹那の10秒</h2><p style="text-align:center">${name(o)}の手札です。消すカードを${need}枚選んでください</p>
     <div class="peek">${hand.map(c=>`<button data-c="${c}" class="${sel.includes(c)?'on':''}"><img src="${IMG['f'+C[c].img]}" alt=""><span>${C[c].n}</span><em>⚔${C[c].a}</em><small>${C[c].s}</small></button>`).join('')}</div>
@@ -1153,7 +1151,7 @@ function pickScreen(m,ci){
   draw();$('ov').hidden=false;
 }
 function commit(m,ci,picks){
-  if(C[ci]?.id==='setsuna'&&!picks&&S.hand[3-S.turn].length){pickScreen(m,ci);return}
+  if(C[ci]?.id==='setsuna'&&!picks&&Math.min(S.hand[3-S.turn].length,S.size[3-S.turn])>1){pickScreen(m,ci);return}
   if(S.rank)store('rankPending','1');
   if(S.foe!=='net'){play(m,ci,picks);return}
   if(!net)return;
