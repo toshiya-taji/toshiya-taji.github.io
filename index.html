@@ -230,7 +230,8 @@ header button{font-size:13px;padding:7px 9px;background:#141828d9}
 @keyframes ghostR{from{transform:translate(-50%,-60%)}to{transform:translate(-10%,-62%) scale(1.05)}}
 #hand .card{position:relative}
 .gpc{position:absolute;right:1px;top:1px;background:#0b7a4b;border:1px solid #7dffc0;border-radius:50%;width:17px;height:17px;line-height:15px;text-align:center;font-size:10px;font-style:normal;font-weight:900;color:#fff}
-#hand .card.poor{opacity:.4}
+#hand .card.poor{opacity:.6}
+#hand .card.poor .atk{color:#ff8a94}
 </style>
 </head>
 <body>
@@ -404,7 +405,7 @@ function blocked(p,a,t){
 }
 function useAct(a,t){
   const p=S.turn,o=3-p,m=S.mod;
-  S.acts[p]=S.acts[p].filter(x=>x!==a);S.acted=[a,t];S.gp[p]-=ACTS[a].gp;
+  S.acts[p]=S.acts[p].filter(x=>x!==a);S.acted=[a,t];
   if(a===0||a===3)m[p][t]=(m[p][t]||0)+(a===0?10:7);
   if(a===1)for(const c of S.hand[o])m[o][c]=(m[o][c]||0)-4;
   if(a===2)S.hp[p]=Math.min(MAXHP,S.hp[p]+15);
@@ -450,17 +451,18 @@ const isCorner=i=>[0,5,30,35].includes(i);
 function shuffle(){const d=ALL.slice();for(let i=d.length-1;i;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
 
 /* フェイタン's combo (オーラヒット) is a fixed 9 */
-const comboPower=d=>C[d.c].id==='pain'?5:d.a;
+const comboPower=d=>!d.weak&&C[d.c].id==='pain'?5:d.a;
 /* damage, heal and resulting board for one move */
 function outcome(s,m,ci){
-  const p=s.turn,o=3-p,card=ci==null?null:C[ci];
+  const p=s.turn,o=3-p,weak=ci!=null&&short(s,p,ci);
+  const card=ci==null?null:weak?{...C[ci],a:1,id:'weak'}:C[ci];
   const b=s.b.slice();
   const turned=m.f.filter(j=>!b[j].lock);
   let dmg=0,heal=0,drain=0,skip=false,skill=false,why='',combo=[];
-  const atk=card?Math.max(0,card.a+(s.mod?.[p]?.[ci]||0)):0;
+  const atk=!card?0:weak?1:Math.max(0,card.a+(s.mod?.[p]?.[ci]||0));
   if(card){
     const sum=turned.reduce((t,j)=>t+b[j].a,0);
-    dmg=atk;why=`通常${atk}`;
+    dmg=atk;why=weak?'通常1（GP不足・能力なし）':`通常${atk}`;
     const base=dmg;
     /* both sides count, including the piece being placed */
     const onBoard=[...b.filter(d=>d&&d.c!=null).map(d=>d.c),ci];
@@ -530,7 +532,7 @@ function outcome(s,m,ci){
     if(dmg!==base)skill=true;
     if(dmg!==base&&card.id!=='pain'&&!why.includes('×')&&!why.includes('能力'))why+=card.id==='rage'?' ×1.5':card.id==='iai'?' ×2':` ＋能力${Math.round(dmg-base)}`;
     /* コムギ on the defender's corner cancels the normal part only */
-    if([0,5,30,35].some(j=>{const d=s.b[j];return d&&d.p===o&&d.c!=null&&C[d.c].id==='gungi'})){dmg-=atk;why+=` − 通常${atk}（コムギ）`}
+    if([0,5,30,35].some(j=>{const d=s.b[j];return d&&d.p===o&&d.c!=null&&!d.weak&&C[d.c].id==='gungi'})){dmg-=atk;why+=` − 通常${atk}（コムギ）`}
     combo=combos(s.b,m.i,p);
     const x=card.id==='combo2'?2:1;
     for(const j of combo){const v=comboPower(s.b[j])*x;dmg+=v;why+=` ＋コンボ${C[s.b[j].c].n}${v}`}
@@ -553,13 +555,13 @@ function outcome(s,m,ci){
     if(card.id==='holy')heal=17;
     if(card.id==='stealc')heal=5;
     if(card.id==='fortune')heal=6;
-    if(combo.length&&(card.id==='steal'||combo.some(j=>C[s.b[j].c].id==='steal')))heal+=3;
+    if(combo.length&&(card.id==='steal'||combo.some(j=>!s.b[j].weak&&C[s.b[j].c].id==='steal')))heal+=3;
     skip=(card.id==='narukami'&&turned.length>=4);
     if(heal||skip||['emperor','jail','judgment','godspeed','setsuna'].includes(card.id))skill=true;
   }
   for(const j of turned)b[j]={...b[j],p,et:false,ct:false};
-  b[m.i]={p,c:ci,a:atk,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor',ct:!!card&&card.id==='godspeed'};
-  return{b,dmg,heal,drain,skip,turned,skill,why,combo,at:m.i};
+  b[m.i]={p,c:ci,a:atk,weak,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor',ct:!!card&&card.id==='godspeed'};
+  return{b,dmg,heal,drain,skip,turned,skill,why,combo,at:m.i,weak};
 }
 
 const myDeck=()=>opt.deck.length>=MIN?opt.deck.slice():auto(owned);
@@ -650,12 +652,9 @@ function erase(o,picks){
   }
   return done;
 }
-/* the hand cards that can be placed now; with too little GP for any, the cheapest ones */
-function playable(p){
-  const h=S.hand[p].filter(c=>!S.ban[p].includes(c)),can=h.filter(c=>C[c].gp<=S.gp[p]);
-  if(can.length)return can;
-  const low=Math.min(...h.map(c=>C[c].gp));return h.filter(c=>C[c].gp===low);
-}
+/* hand cards that can be placed now; GP only decides how strong they are */
+const playable=p=>S.hand[p].filter(c=>!S.ban[p].includes(c));
+const short=(s,p,ci)=>C[ci].gp>s.gp?.[p];
 function advance(ci,r,quiet,picks){
   const p=S.turn,o=3-p,battle=S.mode==='battle';
   S.b=r.b;
@@ -668,8 +667,8 @@ function advance(ci,r,quiet,picks){
   }else S.msg=`${name(p)}が${r.turned.length}枚返した`;
   sel=0;S.n++;S.acted=null;
   if(battle){
-    const id=C[ci].id;
-    S.played[p]++;S.ban[p]=[];S.gp[p]=Math.min(GP_MAX,Math.max(0,S.gp[p]-C[ci].gp)+1);
+    const id=r.weak?'':C[ci].id;
+    S.played[p]++;S.ban[p]=[];S.gp[p]=Math.min(GP_MAX,S.gp[p]+1);
     if(id==='jail'){S.ban[o]=jailed(S.hand[o],S.n*36+r.at);S.msg+=`／${name(o)}の手札3枚を封じた`}
     if(id==='judgment'&&S.judge[o]===null){S.judge[o]=0;S.msg+=`／${name(o)}に裁きの鎖`}
     if(S.judge[p]!==null&&isCorner(r.at))S.judge[p]++;
@@ -727,7 +726,7 @@ async function play(m,ci,picks){
     const c=C[ci];
     fx('cut s'+p,`<img src="${IMG['c'+c.img]}" alt=""><span>${name(p)}：${c.n}${r.skill?`<em>能力発動！ ${c.s}</em>`:''}</span>`,null,null,r.skill?1150:750);
     await wait(r.skill?1100:700);if(!alive())return;
-    if(c.id==='setsuna'){await tenSeconds(c,alive);if(!alive())return}
+    if(c.id==='setsuna'&&!r.weak){await tenSeconds(c,alive);if(!alive())return}
   }
   cells[m.i].innerHTML='';
   const placed=discEl(r.b[m.i],battle);placed.classList.add('new');cells[m.i].append(placed);
@@ -745,7 +744,7 @@ async function play(m,ci,picks){
     cells[j].classList.add('combo');
     const beam=fx('beam','',null,null,650);
     beam.style.cssText=`left:${ax}px;top:${ay-5}px;width:${Math.hypot(bx-ax,by-ay)}px;color:${color};transform:rotate(${Math.atan2(by-ay,bx-ax)}rad)`;
-    fx('combotxt',`<b>${n+1} COMBO!</b><span><img src="${IMG['f'+C[d.c].img]}" alt="">${C[d.c].n}の${C[d.c].id==='pain'?'オーラヒット':'追撃'} +${comboPower(d)*(C[ci].id==='combo2'?2:1)}</span>`,null,null,800);
+    fx('combotxt',`<b>${n+1} COMBO!</b><span><img src="${IMG['f'+C[d.c].img]}" alt="">${C[d.c].n}の${!d.weak&&C[d.c].id==='pain'?'オーラヒット':'追撃'} +${comboPower(d)*(!r.weak&&C[ci].id==='combo2'?2:1)}</span>`,null,null,800);
     burst(ax,ay,'#ffd24a');burst(bx,by,'#ffd24a');shake($('board'),5+n*3);
     await wait(800);if(!alive())return;
   }
@@ -803,12 +802,12 @@ function cpu(){
       if(r.dmg>=S.hp[o])v=1e9;
       else if(S.hp[p]+r.heal<=r.drain)v=-1e9;
       else if(S.lv===3&&!r.skip){
-        const s2={b:r.b,turn:o,mod:S.mod,hp:{[p]:S.hp[p]+r.heal-r.drain,[o]:S.hp[o]-r.dmg}};
+        const s2={b:r.b,turn:o,mod:S.mod,gp:S.gp,hp:{[p]:S.hp[p]+r.heal-r.drain,[o]:S.hp[o]-r.dmg}};
         let worst=0;
         for(const m2 of moves(r.b,o))for(const c2 of S.hand[o]){const d=outcome(s2,m2,c2).dmg;if(d>worst)worst=d}
         v-=worst*2;
       }
-      v+=Math.random()-(ci===null?0:C[ci].gp*6);
+      v+=Math.random();
     }
     if(S.judge[p]===1&&isCorner(m.i))v=-1e9;
     if(v>bv){bv=v;best={m,ci}}
@@ -869,7 +868,7 @@ function render(){
   }
   const msg=$('msg');
   if(pv)msg.innerHTML=(battle?`<strong>${pv.dmg}ダメージ${pv.heal?`・${pv.heal}回復`:''}${pv.drain?`・自分-${pv.drain}`:''}${pv.skip?'・相手パス':''}</strong><span>${pv.why}</span>${S.judge[S.turn]!==null&&isCorner(pick)?`<span class="warn">${S.judge[S.turn]?'⚠ ここに置くと裁きの鎖で即死します':'⚠ 裁きの鎖：角はあと1枚で即死'}</span>`:''}`:`<strong>${pv.turned.length}枚返せます</strong>`)+'<span class="go2">もう一度タップで決定</span>';
-  else if(human)msg.innerHTML=`<span>${S.msg}</span>${card!=null?`<span class="sk">${C[card].n}：${C[card].s}</span>`:''}${card!=null&&C[card].gp>S.gp[S.turn]?'<span class="warn">GPが足りないため、一番安いキャラだけ置けます</span>':''}<strong>${battle?'① 下でキャラを選ぶ　② 黄色のマスをタップ':'黄色のマスをタップ'}</strong>`;
+  else if(human)msg.innerHTML=`<span>${S.msg}</span>${card!=null?`<span class="sk">${C[card].n}：${C[card].s}</span>`:''}${card!=null&&short(S,S.turn,card)?'<span class="warn">GPが足りないため、攻撃力1・能力なしになります</span>':''}<strong>${battle?'① 下でキャラを選ぶ　② 黄色のマスをタップ':'黄色のマスをタップ'}</strong>`;
   else msg.innerHTML=`<span>${S.msg}</span>`+(S.over?'':`<strong>${S.watch?(net&&net.lost?'対戦者の接続が切れています…':`観戦中：${name(S.turn)}の番`):S.foe==='net'?(net&&net.lost?'相手の接続が切れています…':'あいての番です…'):'CPUが考え中…'}</strong>`);
   renderActs(human,hand);
   const h=$('hand');h.innerHTML='';h.className=human?'':'off';
@@ -879,7 +878,8 @@ function render(){
     e.innerHTML=`<img src="${IMG['f'+c.img]}" alt=""><span class="nm">${c.n}</span><span class="atk">⚔${Math.max(0,c.a+(d||0))}${d?`<i class="${d>0?'up':'down'}">${d>0?'+':''}${d}</i>`:''}</span>`;
     if(SSR.includes(ci))e.classList.add('ssr');
     e.insertAdjacentHTML('beforeend',`<b class="gpc">${c.gp}</b>`);
-    if(!usable.includes(ci)){e.classList.add(banned.includes(ci)?'ban':'poor');e.disabled=true}
+    if(banned.includes(ci)){e.classList.add('ban');e.disabled=true}
+    else if(battle&&short(S,owner,ci)){e.classList.add('poor');e.querySelector('.atk').textContent='⚔1'}
     e.onclick=()=>{if(!busy&&usable.includes(ci)){sel=n;render()}};
     h.append(e);
   });
@@ -903,7 +903,7 @@ function showAct(a){
   const human=local(S.turn),p=S.foe==='two'?S.turn:me(),t=S.hand[p][sel],g=gen,n=S.n;
   const why=human?blocked(p,a,t):'自分の番に使えます';
   $('box').innerHTML=`<img class="actbig" src="${IMG['a'+a]}" alt="${ACTS[a].n}">
-  <p style="text-align:center"><b>${ACTS[a].n}</b>　消費GP ${ACTS[a].gp}（今 ${S.gp[p]}）<br>${ACTS[a].s}${ACTS[a].pick&&!why?`<br>対象：<b>${C[t].n}</b>（手札で選んでいるキャラ）`:''}${why?`<br><strong class="warn">${why}</strong>`:''}</p>
+  <p style="text-align:center"><b>${ACTS[a].n}</b>　必要GP ${ACTS[a].gp}（今 ${S.gp[p]}）<br>${ACTS[a].s}${ACTS[a].pick&&!why?`<br>対象：<b>${C[t].n}</b>（手札で選んでいるキャラ）`:''}${why?`<br><strong class="warn">${why}</strong>`:''}</p>
   <button class="go" id="use"${why?' disabled':''}>使う</button><p></p><button style="width:100%" id="bk">閉じる</button>`;
   $('ov').hidden=false;
   $('bk').onclick=()=>{$('ov').hidden=true};
@@ -913,7 +913,7 @@ function showAct(a){
 function actScreen(){
   $('box').innerHTML=`<h2>アクションカード（${opt.acts.length}/3）</h2>
   <div class="actlist">${ACTS.map((c,i)=>`<button data-a="${i}" class="${opt.acts.includes(i)?'on':''}"><img src="${IMG['a'+i]}" alt="${c.n}"><span>GP ${c.gp}</span></button>`).join('')}</div>
-  <p>1ターンに1枚、キャラを置く前に使えます。各カードは1試合に1回です。<br>GPはキャラを置く時（右上の数字）にも使います。自分のターンが終わるたびに1たまります（最大10）。最初は先攻が0、後攻が1です。</p>
+  <p>1ターンに1枚、キャラを置く前に使えます。各カードは1試合に1回です。<br>GPは使っても減りません。キャラの右上の数字よりGPが少ないと、置けますが攻撃力1・能力なしになります。自分のターンが終わるたびに1たまります（最大10）。最初は先攻が0、後攻が1です。</p>
   <button class="go" id="ok">決定</button>`;
   $('ov').hidden=false;
   $('box').querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{
@@ -973,7 +973,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato14-'+code);
+    const room=await lobbyRoom.join('majibato15-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -1033,7 +1033,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank17-'+slot,0,true);
+    const n=await connect('rank18-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
@@ -1174,7 +1174,7 @@ function pickScreen(m,ci){
   draw();$('ov').hidden=false;
 }
 function commit(m,ci,picks){
-  if(C[ci]?.id==='setsuna'&&!picks&&Math.min(S.hand[3-S.turn].length,S.size[3-S.turn])>1){pickScreen(m,ci);return}
+  if(C[ci]?.id==='setsuna'&&!short(S,S.turn,ci)&&!picks&&Math.min(S.hand[3-S.turn].length,S.size[3-S.turn])>1){pickScreen(m,ci);return}
   if(S.rank)store('rankPending','1');
   if(S.foe!=='net'){play(m,ci,picks);return}
   if(!net)return;
