@@ -232,6 +232,9 @@ header button{font-size:13px;padding:7px 9px;background:#141828d9}
 .gpc{position:absolute;right:1px;top:1px;background:#0b7a4b;border:1px solid #7dffc0;border-radius:50%;width:17px;height:17px;line-height:15px;text-align:center;font-size:10px;font-style:normal;font-weight:900;color:#fff}
 #hand .card.poor{opacity:.6}
 #hand .card.poor .atk{color:#ff8a94}
+.fx.vanish{animation:vanish .6s ease-in forwards}
+.vanish img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+@keyframes vanish{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-110%) scale(1.5);filter:grayscale(1) blur(4px)}}
 </style>
 </head>
 <body>
@@ -559,7 +562,7 @@ function outcome(s,m,ci){
     skip=(card.id==='narukami'&&turned.length>=4);
     if(heal||skip||['emperor','jail','judgment','godspeed','setsuna'].includes(card.id))skill=true;
   }
-  for(const j of turned)b[j]={...b[j],p,et:false,ct:false};
+  for(const j of turned)b[j]=b[j].c==null?{...b[j],p}:{p,c:null,a:10};
   b[m.i]={p,c:ci,a:atk,weak,lock:!!card&&(card.id==='lock'||card.id==='hide'),et:!!card&&card.id==='emperor',ct:!!card&&card.id==='godspeed'};
   return{b,dmg,heal,drain,skip,turned,skill,why,combo,at:m.i,weak};
 }
@@ -733,6 +736,8 @@ async function play(m,ci,picks){
   burst(...mid(cells[m.i]),color);
   await wait(400);if(!alive())return;
   for(const j of r.turned){
+    const gone=battle&&S.b[j].c!=null;
+    if(gone){const v=fx('vanish',`<img src="${IMG['f'+C[S.b[j].c].img]}" alt="">`,...mid(cells[j]),600);v.style.width=v.style.height=cells[j].offsetWidth+'px'}
     cells[j].innerHTML='';
     const d=discEl(r.b[j],battle);d.classList.add('flip');cells[j].append(d);
     burst(...mid(cells[j]),color);
@@ -973,7 +978,7 @@ async function connect(code,side,quiet){
   try{
     const lobbyRoom=await RoomP;
     if(!lobbyRoom)throw 0;
-    const room=await lobbyRoom.join('majibato15-'+code);
+    const room=await lobbyRoom.join('majibato16-'+code);
     if(t!==tries){room.leave();return null}
     net={room,code,me:side,deck:myDeck(),acts:myActs(),r:0,mv:{},init:null,peers:[],mode:opt.mode};
     const n=net;
@@ -1033,7 +1038,7 @@ async function rankSearch(){
   await pause(1200+Math.random()*800);
   for(let k=0;live();k++){
     const slot=k%SLOTS;
-    const n=await connect('rank18-'+slot,0,true);
+    const n=await connect('rank19-'+slot,0,true);
     if(!live())return;
     searching();
     if(!n){await pause(1500);continue}
@@ -1297,7 +1302,7 @@ function menu(){
   <div class="modes">${seg('foe',[['rank','🏆 ランクマッチ'],['cpu','CPUと遊ぶ']])}${seg('foe',[['net','友達とあそぶ（部屋）'],['two','1台で2人']])}</div>
   ${opt.foe==='rank'?`<div class="rank"><b>${tier(rp)}</b><span>${rp}ポイント${rp<1000?`　次のランクまで${[...TIERS].reverse().find(t=>t[0]>rp)[0]-rp}`:''}</span><small>オンラインの誰かと対戦。勝ち+30／負け−10。1手打ったあと途中でやめると負け扱い</small></div>`:''}
   ${opt.foe==='cpu'?seg('lv',[[1,'やさしい'],[2,'ふつう'],[3,'つよい']]):''}
-  <p>手札からキャラを選び、相手の駒を挟める場所に置きます。手札は5枚。置いたキャラの攻撃力（10〜18）が通常ダメージで、能力とコンボが上乗せされます。挟んだ列の反対側に自分のキャラがいると「コンボ」になり、そのキャラの攻撃力が追加されます。マスを1回タップすると返る駒とダメージを確認でき、もう1回で決定。相手のHPを0にするか、置けなくなった時にHPが多い方の勝ち。</p>
+  <p>手札からキャラを選び、相手の駒を挟める場所に置きます。手札は5枚。置いたキャラの攻撃力（10〜18）が通常ダメージで、能力とコンボが上乗せされます。ひっくり返された駒のキャラは消えて、キャラなしの駒（攻撃力10）になります。挟んだ列の反対側に自分のキャラがいると「コンボ」になり、そのキャラの攻撃力が追加されます。マスを1回タップすると返る駒とダメージを確認でき、もう1回で決定。相手のHPを0にするか、置けなくなった時にHPが多い方の勝ち。</p>
   <button style="width:100%;margin-bottom:8px" id="deck">キャラを選ぶ（${opt.deck.length>=MIN?opt.deck.length+'人':'おまかせ'}）</button>
   <button style="width:100%;margin-bottom:8px" id="actsel">アクションカード（${opt.acts.length}/3）</button>
   <button style="width:100%;margin-bottom:8px" id="gacha">ガチャを引く（${owned.length}/${N}人）</button>
