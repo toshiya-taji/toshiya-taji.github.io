@@ -237,6 +237,9 @@ header button{font-size:13px;padding:7px 9px;background:#141828d9}
 .fx.vanish{animation:vanish .6s ease-in forwards}
 .vanish img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 @keyframes vanish{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-110%) scale(1.5);filter:grayscale(1) blur(4px)}}
+#board{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ability{background:#ffffff12;border-radius:8px;padding:8px 10px;text-align:center}
+.ability.off{opacity:.45;text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -912,6 +915,36 @@ function renderActs(human,hand){
     box.append(e);
   }
 }
+/* holding a character on the board shows what it does */
+function showPiece(d){
+  const c=C[d.c],notes=[];
+  if(d.weak)notes.push('GP不足で置いたため、能力はありません');
+  if(d.lock)notes.push('いまはひっくり返されません');
+  if(d.et)notes.push('エンペラータイム発動中');
+  if(d.ct)notes.push('電光石火の構え中');
+  $('box').innerHTML=`<img class="actbig" src="${IMG['c'+c.img]}" alt="">
+  <p style="text-align:center"><b>${c.n}</b>（${name(d.p)}）<br>盤面の攻撃力 ⚔${d.a}　必要GP ${c.gp}</p>
+  <p class="ability${d.weak?' off':''}">${c.s}</p>${notes.map(t=>`<p style="text-align:center"><strong class="warn">${t}</strong></p>`).join('')}
+  <button style="width:100%" id="bk">閉じる</button>`;
+  $('ov').hidden=false;
+  $('bk').onclick=()=>{$('ov').hidden=true};
+}
+{
+  const bd=$('board');let t=0,x=0,y=0;
+  const drop=()=>clearTimeout(t);
+  /* one listener on the board itself, so redraws during a press do not lose it */
+  bd.addEventListener('pointerdown',ev=>{
+    drop();
+    const cell=ev.target.closest('.cell');if(!cell||!S||S.mode!=='battle')return;
+    const d=S.b[[...bd.children].indexOf(cell)],g=gen;
+    if(!d||d.c==null)return;
+    x=ev.clientX;y=ev.clientY;
+    t=setTimeout(()=>{if(g===gen&&$('ov').hidden)showPiece(d)},450);
+  });
+  bd.addEventListener('pointermove',ev=>{if(Math.hypot(ev.clientX-x,ev.clientY-y)>10)drop()});
+  for(const k of['pointerup','pointercancel','pointerleave'])bd.addEventListener(k,drop);
+  bd.addEventListener('contextmenu',ev=>ev.preventDefault());
+}
 function showAct(a){
   if(busy||S.over)return;
   const human=local(S.turn),p=S.foe==='two'?S.turn:me(),t=S.hand[p][sel],g=gen,n=S.n;
@@ -1311,7 +1344,7 @@ function menu(){
   <div class="modes">${seg('foe',[['rank','🏆 ランクマッチ'],['cpu','CPUと遊ぶ']])}${seg('foe',[['net','友達とあそぶ（部屋）'],['two','1台で2人']])}</div>
   ${opt.foe==='rank'?`<div class="rank"><b>${tier(rp)}</b><span>${rp}ポイント${rp<1000?`　次のランクまで${[...TIERS].reverse().find(t=>t[0]>rp)[0]-rp}`:''}</span><small>オンラインの誰かと対戦。勝ち+30／負け−10。1手打ったあと途中でやめると負け扱い</small></div>`:''}
   ${opt.foe==='cpu'?seg('lv',[[1,'やさしい'],[2,'ふつう'],[3,'つよい']]):''}
-  <p>手札からキャラを選び、相手の駒を挟める場所に置きます。手札は4枚。置いたキャラの攻撃力（10〜18）が通常ダメージで、能力とコンボが上乗せされます。ひっくり返された駒のキャラは消えて、キャラなしの駒（攻撃力10）になります。挟んだ列の反対側に自分のキャラがいると「コンボ」になり、そのキャラの攻撃力が追加されます。マスを1回タップすると返る駒とダメージを確認でき、もう1回で決定。相手のHPを0にするか、置けなくなった時にHPが多い方の勝ち。</p>
+  <p>手札からキャラを選び、相手の駒を挟める場所に置きます。手札は4枚。置いたキャラの攻撃力（10〜18）が通常ダメージで、能力とコンボが上乗せされます。ひっくり返された駒のキャラは消えて、キャラなしの駒（攻撃力10）になります。盤面のキャラを長押しすると、能力を確認できます。挟んだ列の反対側に自分のキャラがいると「コンボ」になり、そのキャラの攻撃力が追加されます。マスを1回タップすると返る駒とダメージを確認でき、もう1回で決定。相手のHPを0にするか、置けなくなった時にHPが多い方の勝ち。</p>
   <button style="width:100%;margin-bottom:8px" id="deck">キャラを選ぶ（${opt.deck.length>=MIN?opt.deck.length+'人':'おまかせ'}）</button>
   <button style="width:100%;margin-bottom:8px" id="actsel">アクションカード（${opt.acts.length}/3）</button>
   <button style="width:100%;margin-bottom:8px" id="gacha">ガチャを引く（${owned.length}/${N}人）</button>
